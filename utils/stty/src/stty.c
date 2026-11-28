@@ -202,6 +202,10 @@ struct flag_field control_flags[] = {
         .name = "parodd",
         .mask = PARODD,
     },
+    [CMSPAR] = {
+        .name = "cmspar",
+        .mask = CMSPAR,
+    },
     [HUPCL] = {
         .name = "hupcl",
         .mask = HUPCL,
@@ -401,7 +405,8 @@ void show_help(const char * argv0) {
         "\t[-]hup  \tSend hangup on last fd close\n"
         "\t[-]hupcl\tSame as hup\n"
         "\t[-]parenb\tEnables parity\n"
-        "\t[-]parodd\tSets odd parity\n\n"
+        "\t[-]parodd\tSets odd parity\n"
+        "\t[-]cmspar\tSets mark/space parity, mark with parodd\n\n"
         "Input settings\n"
         "\t[-]brkint\tBreaks raise SIGINT\n"
         "\t[-]icrnl\tTranslates \\r into \\n\n"

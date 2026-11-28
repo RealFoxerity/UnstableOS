@@ -87,7 +87,7 @@ struct winsize {
 #define PARODD 0x400  // odd parity, else even
 #define HUPCL  0x800  // send hangup on last FD close
 #define CLOCAL 0x1000 // ignore modem lines, partially implemented for hangup, TODO: hw flow control
-
+#define CMSPAR 0x2000 // sticky parity, if PARODD mark (1), otherwise space (0)
 
 #define ECHO    0x1
 #define ECHOE   0x2   // do VERASE visually (as '\b \b') - the standard backspace behavior

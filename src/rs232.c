@@ -166,9 +166,14 @@ int com_ctl(tty_t * tty, struct termios * tio) {
     enum com_stop_bits stop_bits = tio->c_cflag & CSTOPB ? COM_STOP_BITS_2 : COM_STOP_BITS_1;
     enum com_parity par = tio->c_cflag & PARENB ?
         tio->c_cflag & PARODD ?
-            COM_PARITY_ODD:
-            COM_PARITY_EVEN
-        : COM_PARITY_NONE;
+            tio->c_cflag & CMSPAR ?
+                COM_PARITY_MARK :
+                COM_PARITY_ODD
+        :
+            tio->c_cflag & CMSPAR ?
+                COM_PARITY_SPACE:
+                COM_PARITY_EVEN
+    : COM_PARITY_NONE;
 
     int ret = (int)com_init(tty->com_port, baud, data_bits, stop_bits, par, COM_BUFFER_1);
     if (ret < 0)

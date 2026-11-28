@@ -83,7 +83,7 @@ TOSTOP | \
 ECHOCTL \
 )
 
-#define TERMIOS_VALID_CFLAGS (0x1FFF)
+#define TERMIOS_VALID_CFLAGS (0x3FFF)
 
 void tty_change_fbcon_sz(const struct winsize * ws) {
     for (int i = 0; i < __TTY_CONSOLE; i++) {
