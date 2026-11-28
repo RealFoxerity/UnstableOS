@@ -64,11 +64,7 @@ long vbe_ioctl(file_descriptor_t * file, unsigned long cmd, void * arg) {
             spinlock_acquire(&gfx_spinlock);
             int ret = vbe_set_info(this);
             spinlock_release(&gfx_spinlock);
-            if (!ret) {
-                tty_change_fbcon_sz(&(struct winsize){
-                .ws_row = this->info.width / console_font_width,
-                .ws_col = this->info.height / console_font_width});
-            }
+
             return ret ? : -EIO;
         default:
             return -ENOTTY;

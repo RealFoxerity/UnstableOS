@@ -52,12 +52,7 @@ long bga_ioctl(file_descriptor_t * file, unsigned long cmd, void * arg) {
             if (!paging_check_address_range(arg, sizeof(struct vesa_modeline), 0, 0))
                 return -EFAULT;
 
-            int ret = bga_set_res(line->horizontal, line->vertical);
-            if (!ret) {
-                tty_change_fbcon_sz(&(struct winsize){
-                .ws_row = line->horizontal / console_font_width,
-                .ws_col = line->vertical / console_font_width});
-            }
+            return bga_set_res(line->horizontal, line->vertical);
         default:
             return -ENOTTY;
     }

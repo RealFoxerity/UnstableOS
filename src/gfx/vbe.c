@@ -5,6 +5,7 @@
 #include "v8086.h"
 #include "lowlevel.h"
 #include "kernel.h"
+#include "kernel_tty_io.h"
 #include <string.h>
 
 #include "endian.h"
@@ -201,6 +202,11 @@ unsigned char vbe_set_info(const struct VBE_modes_list * mode) {
     // reset hw scrolling registers (for S/VGA compatible modes)
     vga_wreg(VGA_CRTC_DATA_REG, 0xD, 0);
     vga_wreg(VGA_CRTC_DATA_REG, 0xC, 0);
+
+    tty_change_fbcon_sz(&(struct winsize){
+        .ws_row = mode->info.width / console_font_width,
+        .ws_col = mode->info.height / console_font_width});
+
     return 1;
 }
 
