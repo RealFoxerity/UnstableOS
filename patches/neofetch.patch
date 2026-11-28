@@ -1,0 +1,171 @@
+--- neofetch	2026-11-28 21:00:48.122472843 +0100
++++ neofetch_	2026-11-28 10:28:58.351127207 +0100
+@@ -957,7 +957,9 @@
+         CYGWIN*|MSYS*|MINGW*)
+             os=Windows
+         ;;
+-
++        UnstableOS)
++            os=UnstableOS
++        ;;
+         *)
+             printf '%s\n' "Unknown OS detected: '$kernel_name', aborting..." >&2
+             printf '%s\n' "Open an issue on GitHub to add support for your OS." >&2
+@@ -970,7 +972,7 @@
+     [[ $distro ]] && return
+ 
+     case $os in
+-        Linux|BSD|MINIX)
++        Linux|BSD|MINIX|UnstableOS)
+             if [[ -f /bedrock/etc/bedrock-release && -z $BEDROCK_RESTRICT ]]; then
+                 case $distro_shorthand in
+                     on|tiny) distro="Bedrock Linux" ;;
+@@ -1352,6 +1354,10 @@
+             model=$(/usr/bin/uname -M)
+         ;;
+ 
++        UnstableOS)
++            model=$(/usr/bin/uname -m)
++        ;;
++
+         FreeMiNT)
+             model=$(sysctl -n hw.model)
+             model=${model/ (_MCH *)}
+@@ -1392,9 +1398,6 @@
+ }
+ 
+ get_kernel() {
+-    # Since these OS are integrated systems, it's better to skip this function altogether
+-    [[ $os =~ (AIX|IRIX) ]] && return
+-
+     # Haiku uses 'uname -v' and not - 'uname -r'.
+     [[ $os == Haiku ]] && {
+         kernel=$(uname -v)
+@@ -1413,18 +1416,12 @@
+         off) kernel="$kernel_name $kernel_version" ;;
+     esac
+ 
+-    # Hide kernel info if it's identical to the distro info.
+-    [[ $os =~ (BSD|MINIX) && $distro == *"$kernel_name"* ]] &&
+-        case $distro_shorthand in
+-            on|tiny) kernel=$kernel_version ;;
+-            *)       unset kernel ;;
+-        esac
+ }
+ 
+ get_uptime() {
+     # Get uptime in seconds.
+     case $os in
+-        Linux|Windows|MINIX)
++        Linux|Windows|MINIX|UnstableOS)
+             if [[ -r /proc/uptime ]]; then
+                 s=$(< /proc/uptime)
+                 s=${s/.*}
+@@ -2215,14 +2212,7 @@
+ 
+             speed_dir="/sys/devices/system/cpu/cpu0/cpufreq"
+ 
+-            # Select the right temperature file.
+-            for temp_dir in /sys/class/hwmon/*; do
+-                [[ "$(< "${temp_dir}/name")" =~ (cpu_thermal|coretemp|fam15h_power|k10temp) ]] && {
+-                    temp_dirs=("$temp_dir"/temp*_input)
+-                    temp_dir=${temp_dirs[0]}
+-                    break
+-                }
+-            done
++
+ 
+             # Get CPU speed.
+             if [[ -d "$speed_dir" ]]; then
+@@ -2675,7 +2665,7 @@
+ 
+ get_memory() {
+     case $os in
+-        "Linux" | "Windows")
++        "Linux" | "Windows" | "UnstableOS")
+             # MemUsed = Memtotal + Shmem - MemFree - Buffers - Cached - SReclaimable
+             # Source: https://github.com/KittyKatt/screenFetch/issues/386#issuecomment-249312716
+             while IFS=":" read -r a b; do
+@@ -3904,10 +3894,6 @@
+ }
+ 
+ get_public_ip() {
+-    if [[ ! -n "$public_ip_host" ]] && type -p dig >/dev/null; then
+-        public_ip="$(dig +time=1 +tries=1 +short myip.opendns.com @resolver1.opendns.com)"
+-       [[ "$public_ip" =~ ^\; ]] && unset public_ip
+-    fi
+ 
+     if [[ ! -n "$public_ip_host" ]] && [[ -z "$public_ip" ]] && type -p drill >/dev/null; then
+         public_ip="$(drill myip.opendns.com @resolver1.opendns.com | \
+@@ -4055,7 +4041,7 @@
+ }
+ 
+ print_ascii() {
+-    if [[ -f "$image_source" && ! "$image_source" =~ (png|jpg|jpeg|jpe|svg|gif) ]]; then
++    if [[ -f "$image_source" ]]; then
+         ascii_data="$(< "$image_source")"
+     elif [[ "$image_source" == "ascii" || $image_source == auto ]]; then
+         :
+@@ -4868,8 +4854,6 @@
+             padding=${xrdb/*internalBorder:}
+             padding=${padding/$'\n'*}
+ 
+-            [[ $padding =~ ^[0-9]+$ ]] ||
+-                padding=
+         ;;
+     esac
+ }
+@@ -4920,7 +4904,7 @@
+             ppid="${ppid/PPID}"
+         ;;
+ 
+-        "Linux")
++        "Linux" | "UnstableOS")
+             ppid="$(grep -i -F "PPid:" "/proc/${1:-$PPID}/status")"
+             ppid="$(trim "${ppid/PPid:}")"
+         ;;
+@@ -4942,7 +4926,7 @@
+             name="${name/*\/}"
+         ;;
+ 
+-        "Linux")
++        "Linux" | "UnstableOS")
+             name="$(< "/proc/${1:-$PPID}/comm")"
+         ;;
+ 
+@@ -11526,7 +11510,35 @@
+              .odNm+  /dNms.
+ EOF
+                 ;;
++                "UnstableOS"*)
++                    set_colors 5 7
++                    read -rd '' ascii_data <<'EOF'
++${c1}
+ 
++         .=+++++*%%%%%%%*+++++-:
++      :#-......--=###%*:-.......:*#:
++      .=...=+-:=-=##%#=:...........:+-
++      -+-.    .:+=#%%+=--..........:%
++  .*:        .:==%#%%%%%**- ==.....=*
++=.          :=+= %%%%%%%+:    --..:+:
++=        .=*-.::.#@%%%@=:-.    .+:-*
++ **=-=+%*==+  .:-*@@@%+:  .     .==+
++   :++==----=-========----=      :#*
++ =*==++++===----------=-===       +==++=:
++    #@%=---::-:......---::=.      .+*+++*:
++    -*=. :...    ..::..=..:*       +==
++     #... :=-::---:     ::.==     .-:*
++   +.#.:=+=.:--.     ===-=*++*.   =. =:*:
++   --   ===@@+.      -%@%:.:+-=+*+. .. +:
++.*+:  . :=::--.      .-==:.=. :--.    .:#
++ ++:  .-.:.--.        .==-: .   .. .. ..-=
++ --   :.....   =+=*+    :-:.      .:....-=
++ =:   .... :   ....:.  .-:..  ..  .--::=+:.
++ .=:       =-.         :=-:   ..  .===#:
++  =*=....:**++++##++=*%++--.     :*:
++      :-:   .::+=*+*++- .:=+===*#:
++                :.-:+-
++EOF
+             esac
+         ;;
+     esac
