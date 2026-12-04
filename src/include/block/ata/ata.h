@@ -113,6 +113,7 @@ struct ata_drive {
 struct ata_bus {
     char is_initialized;
     unsigned char current_drive : 1; // 0 = current drive is master, 1 = slave
+    unsigned char current_drive_valid : 1; // 0 = curent_drive is not set, 1 = current_drive can be relied upon
     //spinlock_t drive_spinlock[2];
     thread_queue_t drive_queue;
     uint16_t data_base;
