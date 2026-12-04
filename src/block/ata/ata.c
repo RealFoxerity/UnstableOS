@@ -38,7 +38,7 @@ void ata_bus_soft_reset(unsigned char bus_id) {
 
     outb(ata_buses[bus_id].control_base + ATA_CREGS_DEVICE_CONTROL, dcr.device_control_register);
 
-    ata_buses[bus_id].current_drive = 0;
+    ata_buses[bus_id].current_drive_valid = 0;
 }
 
 void ata_read_pending_block(unsigned char bus_id, void * buf, unsigned int block_size) {
@@ -78,9 +78,8 @@ char ata_select_drive(unsigned char bus_id, unsigned char drive_number) {
     if (!ata_buses[bus_id].is_initialized)               return -1;
     if (!ata_buses[bus_id].drives[drive_number].present) return -1;
 
-    if (drive_number && ata_buses[bus_id].current_drive) return 0;
-
-    ata_buses[bus_id].current_drive = drive_number;
+    if (ata_buses[bus_id].current_drive_valid && ata_buses[bus_id].current_drive == drive_number)
+    	return 0;
 
     struct ata_drive_head_register drive_select = {
         ._resv1 = 1,
@@ -90,6 +89,10 @@ char ata_select_drive(unsigned char bus_id, unsigned char drive_number) {
     };
     outb(ata_buses[bus_id].data_base + ATA_REGS_DRIVE_HEAD, drive_select.drive_head_register);
     ata_420ns_sleep(bus_id);
+
+	ata_buses[bus_id].current_drive = drive_number;
+	ata_buses[bus_id].current_drive_valid = 1;
+
     return 0;
 }
 
