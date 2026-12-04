@@ -216,8 +216,8 @@ extern struct idt_gate * idt_descriptor_entries;
 unsigned long boot_mem_top = 0; // the top of taken memory (either &_kernel_top, or the highest multiboot module)
 void * kernel_mem_top = NULL; // the top of all kernel memory (identity map, heap, page frame table)
 
-time_t system_time_sec = 0;
-time_t uptime_clicks = 0; // incremented by the RTC
+volatile time_t system_time_sec = 0;
+volatile time_t uptime_clicks = 0; // incremented by the RTC
 
 
 static void idle_func(void * _) {
