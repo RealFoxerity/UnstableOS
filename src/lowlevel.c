@@ -30,61 +30,6 @@ const char * cpuid_processor_family_ids_intel[CPUID_PROCESSOR_LIST_LEN] = {
     [0x13] = "Xeon"
 };
 
-void outb(uint16_t port, uint8_t data) {
-    asm volatile (
-        "out %b0, %w1"
-        :
-        : "a" (data), "Nd" (port)
-    );
-}
-void outw(uint16_t port, uint16_t data) {
-    asm volatile (
-        "outw %0, %1"
-        :
-        : "ax" (data), "Nd" (port)
-    );
-}
-void outl(uint16_t port, uint32_t data) {
-    asm volatile (
-        "out %0, %1"
-        :
-        : "a" (data), "Nd" (port)
-    );
-}
-uint8_t inb(uint16_t port) {
-    uint8_t data;
-    asm volatile (
-        "in %w1, %b0"
-        : "=a" (data)
-        : "Nd" (port)
-    );
-    return data;
-}
-uint16_t inw(uint16_t port) {
-    uint16_t data;
-    asm volatile (
-        "inw %1, %0"
-        : "=ax" (data)
-        : "Nd" (port)
-    );
-    return data;
-}
-uint32_t inl(uint16_t port) {
-    uint32_t data;
-    asm volatile (
-        "inl %1, %0"
-        : "=a" (data)
-        : "Nd" (port)
-    );
-    return data;
-}
-
-
-#define IO_WAIT_UNUSED_PORT 0x80
-void io_wait() { // using the fact that io port operations are not instant
-    outb(IO_WAIT_UNUSED_PORT, 0);
-}
-
 char is_cpuid_supported() {
     uint32_t is_supported = 0;
     asm volatile (
@@ -99,7 +44,7 @@ char is_cpuid_supported() {
         "xorl (%%esp), %%eax\n\t" // if not zero, then we can change the value
         "popf\n\t" //restore previous flags
         "andl $" STR(IA_32_EFL_CPUID) ", %%eax\n\t"
-        : "=a"(is_supported) 
+        : "=a"(is_supported)
     );
     return is_supported!=0;
 }

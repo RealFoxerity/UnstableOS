@@ -86,15 +86,65 @@ enum cpuid_funcs {
 
 #define sw_mem_barrier asm volatile("":::"memory");
 
-void outb(uint16_t port, uint8_t data);
-uint8_t inb(uint16_t port);
+__attribute__((always_inline)) inline void outb(uint16_t port, uint8_t data) {
+    asm volatile (
+        "out %b0, %w1"
+        :
+        : "a" (data), "Nd" (port)
+    );
+}
 
-void outw(uint16_t port, uint16_t data);
-uint16_t inw(uint16_t port);
+__attribute__((always_inline)) inline void outw(uint16_t port, uint16_t data) {
+    asm volatile (
+        "outw %0, %1"
+        :
+        : "ax" (data), "Nd" (port)
+    );
+}
 
-void outl(uint16_t port, uint32_t data);
-uint32_t inl(uint16_t port);
-void io_wait();
+__attribute__((always_inline)) inline void outl(uint16_t port, uint32_t data) {
+    asm volatile (
+        "out %0, %1"
+        :
+        : "a" (data), "Nd" (port)
+    );
+}
+
+__attribute__((always_inline)) inline uint8_t inb(uint16_t port) {
+    uint8_t data;
+    asm volatile (
+        "in %w1, %b0"
+        : "=a" (data)
+        : "Nd" (port)
+    );
+    return data;
+}
+
+__attribute__((always_inline)) inline uint16_t inw(uint16_t port) {
+    uint16_t data;
+    asm volatile (
+        "inw %1, %0"
+        : "=ax" (data)
+        : "Nd" (port)
+    );
+    return data;
+}
+
+__attribute__((always_inline)) inline uint32_t inl(uint16_t port) {
+    uint32_t data;
+    asm volatile (
+        "inl %1, %0"
+        : "=a" (data)
+        : "Nd" (port)
+    );
+    return data;
+}
+
+#define IO_WAIT_UNUSED_PORT 0x80
+__attribute__((always_inline)) inline void io_wait() { // using the fact that io port operations are not instant
+    outb(IO_WAIT_UNUSED_PORT, 0);
+}
+#undef IO_WAIT_UNUSED_PORT
 
 char is_cpuid_supported();
 
