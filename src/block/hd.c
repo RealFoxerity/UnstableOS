@@ -47,6 +47,9 @@ struct hd_sector_cache {
 
 struct hd_sector_cache hd_sector_cache[HD_SECTOR_BUCKETS];
 
+// Remember if we have yet to send the ATA flush command to the device after flushing its cache entries
+static char hd_pending_flush[2][2];
+
 // the hashtable implementation from devs.c
 static unsigned int hd_get_key(dev_t dev, uint64_t lba) {
     uint64_t a = dev * 1103515245;
@@ -57,28 +60,78 @@ static unsigned int hd_get_key(dev_t dev, uint64_t lba) {
 }
 
 // assumed to have read lock
-static char hd_cache_flush_entry(struct hd_sector_cache * entry) {
+static char hd_cache_flush_entry(struct hd_sector_cache * entry, char send_flush_command) {
     rw_spinlock_acquire_write(&entry->dirty_lock);
     if (!entry->is_dirty) {
         rw_spinlock_release_write(&entry->dirty_lock);
         return 1;
     }
-    char ret = ata_write(ATA_BUSID(entry->dev), ATA_DRIVEID(entry->dev),
+    char ret = ata_write(
+    	ATA_BUSID(entry->dev),
+    	ATA_DRIVEID(entry->dev),
         entry->lba,
-        entry->data
+        entry->data,
+        send_flush_command
     );
-    entry->is_dirty = 0;
+
+	if (ret > 0 && send_flush_command)
+		entry->is_dirty = 0;
+
     rw_spinlock_release_write(&entry->dirty_lock);
     return ret;
 }
 void hd_cache_flush() {
-    rw_spinlock_acquire_read(&hd_cache_lock);
+	// Keep track of which drives' sectors have been written successfully and which failed
+	char written[2][2]={ { 0 } };
+	char failed[2][2]={ { 0 } };
+
+    rw_spinlock_acquire_write(&hd_cache_lock);
+
+	// Attempt to write any dirty data
     for (int i = 0; i < HD_SECTOR_BUCKETS; i++) {
         for (struct hd_sector_cache * entry = &hd_sector_cache[i]; entry != NULL; entry = entry->next) {
-            hd_cache_flush_entry(entry);
+        	if (!entry->data || !entry->is_dirty)
+        		continue;
+
+        	unsigned int bus = ATA_BUSID(entry->dev);
+        	unsigned int drive = ATA_DRIVEID(entry->dev);
+        	char ret = hd_cache_flush_entry(entry, 0);
+
+        	if (ret > 0) {
+        		written[bus][drive] = 1;
+        	}
+        	else {
+				kprintf("Warning: ATA sector writeback failed on bus %u, druve %u", bus, drive);
+        		failed[bus][drive] = 1;
+        	}
         }
     }
-    rw_spinlock_release_read(&hd_cache_lock);
+
+	for (unsigned int bus = 0; bus < 2; ++bus)	{
+		for (unsigned int drive = 0; drive < 2; ++drive) {
+			if (!written[bus][drive] && !hd_pending_flush[bus][drive] || failed[bus][drive])
+				continue;
+
+			if (ata_flush_cache(bus, drive) <= 0) {
+				kprintf("Warning: ATA cache flush failed on bus %u, druve %u", bus, drive);
+				continue;
+			}
+
+			hd_pending_flush[bus][drive] = 0;
+
+			for (int i = 0; i < HD_SECTOR_BUCKETS; ++i) {
+				for (struct hd_sector_cache* entry = &hd_sector_cache[i]; entry != NULL; entry = entry->next) {
+					if (!entry->data || ATA_BUSID(entry->dev) != bus || ATA_DRIVEID(entry->dev) != drive)
+						continue;
+
+					rw_spinlock_acquire_write(&entry->dirty_lock);
+					entry->is_dirty = 0;
+					rw_spinlock_release_write(&entry->dirty_lock);
+				}
+			}
+		}
+	}
+    rw_spinlock_release_write(&hd_cache_lock);
 }
 
 static void hd_cache_set(dev_t dev, uint64_t lba, void * data, char dirty) {
@@ -102,7 +155,8 @@ static void hd_cache_set(dev_t dev, uint64_t lba, void * data, char dirty) {
         if (hash_entry->dev == dev && hash_entry->lba == lba) { // found the entry, current behavior is to overwrite
             // this assumes nothing can hold the dirty lock if we hold write lock for cache
             if (hash_entry->is_dirty)
-                hd_cache_flush_entry(hash_entry);
+                if (hd_cache_flush_entry(hash_entry, 1) < 1)
+                	continue;
 
             kfree(hash_entry->data);
 
@@ -123,16 +177,25 @@ static void hd_cache_set(dev_t dev, uint64_t lba, void * data, char dirty) {
     last->next->next = NULL;
     if (ll_len > HD_SECTOR_LL_DEPTH) {
         //kprintf("Cache layer: removing cache entry for dev %hx lba %llu\n", dev, lba);
-        if (hd_sector_cache[hd_get_key(dev, lba)].is_dirty)
-            hd_cache_flush_entry(&hd_sector_cache[hd_get_key(dev, lba)]);
+    	struct hd_sector_cache* cache_entry = &hd_sector_cache[hd_get_key(dev, lba)];
 
-        kfree(hd_sector_cache[hd_get_key(dev, lba)].data);
+        if (cache_entry->is_dirty) {
+	        unsigned int bus = ATA_BUSID(cache_entry->dev);
+	        unsigned int drive = ATA_DRIVEID(cache_entry->dev);
+            if (hd_cache_flush_entry(cache_entry, 0) <= 0) {
+				rw_spinlock_release_write(&hd_cache_lock);
+	            return;
+            }
 
-        struct hd_sector_cache * next = hd_sector_cache[hd_get_key(dev, lba)].next;
+        	// Remember that we need to send the ATA flush command!
+        	hd_pending_flush[bus][drive] = 1;
+        }
 
-        memcpy(&hd_sector_cache[hd_get_key(dev, lba)],
-            hd_sector_cache[hd_get_key(dev, lba)].next,
-            sizeof(struct hd_sector_cache));
+        kfree(cache_entry->data);
+
+        struct hd_sector_cache * next = cache_entry->next;
+
+        memcpy(cache_entry, next,sizeof(*cache_entry));
         kfree(next);
     }
     rw_spinlock_release_write(&hd_cache_lock);
@@ -294,7 +357,8 @@ ssize_t hd_write_ata(file_descriptor_t *file, const void *buf, size_t count, off
                 if (file->flags & O_SYNC) {
                     char ret = ata_write(ATA_BUSID(file->inode->device), ATA_DRIVEID(file->inode->device),
                         lba,
-                        block
+                        block,
+                        1
                     );
                     if (ret <= 0) {
                         kfree(block);
@@ -348,7 +412,7 @@ ssize_t hd_write_ata(file_descriptor_t *file, const void *buf, size_t count, off
         rw_spinlock_release_read(&cached->dirty_lock);
 
         if (file->flags & O_SYNC)
-            ret = hd_cache_flush_entry(cached);
+            ret = hd_cache_flush_entry(cached, 1);
 
         rw_spinlock_release_read(&hd_cache_lock);
 

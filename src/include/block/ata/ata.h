@@ -168,5 +168,15 @@ char ata_read(unsigned char bus_id, unsigned char drive_number, uint64_t lba, vo
  * 1  - ok
  * 2  - ok, but corrected data
  */
-char ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf);
+char ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf, char flush);
+
+// flush the write cache using PIO mode
+/* return values for ata_flush_cache
+ * -1 - device does not exist or disappeared
+ * 0  - error
+ * 1  - ok
+ * 2  - ok, but corrected data
+ */
+char ata_flush_cache(unsigned char bus_id, unsigned char drive_number);
+
 #endif

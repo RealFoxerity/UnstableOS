@@ -167,7 +167,7 @@ char ata_read(unsigned char bus_id, unsigned char drive_number, uint64_t lba, vo
  * 1  - ok
  * 2  - ok, but corrected data
  */
-static char __ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf) {
+static char __ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf, char flush) {
     if (ata_select_drive(bus_id, drive_number) != 0) return 0;
 
     ata_seek_lba(bus_id, drive_number, lba);
@@ -188,20 +188,40 @@ static char __ata_write(unsigned char bus_id, unsigned char drive_number, uint64
 
     ata_write_pending_block(bus_id, buf, ata_buses[bus_id].drives[drive_number].sector_size);
 
-    if (ata_buses[bus_id].drives[drive_number].ata_version > 4)
-        ata_send_command(bus_id, drive_number, ATA_FLUSH_CACHE);
+    if (flush && ata_buses[bus_id].drives[drive_number].ata_version > 4)
+    {
+        char flush_ret = ata_send_command(bus_id, drive_number, ATA_FLUSH_CACHE);
+    	if (flush_ret <= 0)
+    		return flush_ret;
+    }
 
     return ret;
 }
 
-char ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf) {
+char ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf, char flush) {
     kassert(bus_id < 2);
     kassert(drive_number < 2);
     if (!ata_buses[bus_id].is_initialized)               return -1;
     if (!ata_buses[bus_id].drives[drive_number].present) return -1;
 
     spinlock_acquire(&ata_buses[bus_id].bus_lock);
-    char ret = __ata_write(bus_id, drive_number, lba, buf);
+    char ret = __ata_write(bus_id, drive_number, lba, buf, flush);
     spinlock_release(&ata_buses[bus_id].bus_lock);
     return ret;
+}
+
+char ata_flush_cache(unsigned char bus_id, unsigned char drive_number)
+{
+	if (bus_id >= 2 || drive_number >=2 )
+		return -1;
+
+	if (!ata_buses[bus_id].is_initialized)               return -1;
+	if (!ata_buses[bus_id].drives[drive_number].present) return -1;
+	if (ata_buses[bus_id].drives[drive_number].ata_version <= 4)
+		return 1;
+
+	spinlock_acquire(&ata_buses[bus_id].bus_lock);
+	char ret = ata_send_command(bus_id, drive_number, ATA_FLUSH_CACHE);
+    spinlock_release(&ata_buses[bus_id].bus_lock);
+	return ret;
 }
