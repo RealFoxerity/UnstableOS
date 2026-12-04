@@ -78,7 +78,7 @@ extern char KERNEL_SECT_BSS_START[];
 extern char KERNEL_SECT_BSS_END[];
 
 extern unsigned long _kernel_stack_top, boot_mem_top;
-extern time_t system_time_sec, uptime_clicks;
+extern volatile time_t system_time_sec, uptime_clicks;
 
 void __attribute__((format(printf, 1, 2))) kprintf(const char *format, ...);
 
