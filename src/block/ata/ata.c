@@ -28,11 +28,11 @@ void ata_bus_soft_reset(unsigned char bus_id) {
 
     unsigned long eflags;
     // in cas we're the only thread running to give room for the rtc interrupt to fire
-    asm volatile ("pushf; pop %0; sti;" : "=R"(eflags));
+    asm volatile ("pushf; pop %0; sti;" : "=R"(eflags) :: "memory","cc");
     while (uptime_clicks < old_clicks + 5) {
         reschedule(); // 5 msec wait, 5 USEC should be enough however
     }
-    asm volatile ("pushl %0; popf;" :: "R"(eflags));
+    asm volatile ("pushl %0; popf;" :: "R"(eflags) : "memory","cc");
 
     dcr.software_reset = 0;
 

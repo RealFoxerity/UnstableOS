@@ -167,6 +167,54 @@ char ata_read(unsigned char bus_id, unsigned char drive_number, uint64_t lba, vo
  * 1  - ok
  * 2  - ok, but corrected data
  */
+static char ata_wait_write_completion(unsigned char bus_id, unsigned char drive_number) {
+    int attempts = 0;
+again:
+    if (attempts >= ATA_MAXIMUM_ATTEMPTS) {
+        dkprintf("Write completion failed on bus %d drive %d\n", bus_id, drive_number);
+        inb(ata_buses[bus_id].data_base + ATA_REGS_STATUS);
+        return 0;
+    }
+
+    (void)thread_queue_add_with_timeout(
+        &ata_buses[bus_id].drive_queue,
+        current_process, current_thread,
+        ata_command_timeout);
+    asm volatile ("sti;");
+
+    struct ata_status_register status =
+        (struct ata_status_register) {
+            .status_register = inb(ata_buses[bus_id].control_base + ATA_CREGS_ALTERNATE_STATUS)
+        };
+
+    if (status.status_register == 0) {
+        dkprintf("No device controlling bus %d drive %d\n", bus_id, drive_number);
+        kfree(ata_buses[bus_id].drives[drive_number].identify_block);
+        ata_buses[bus_id].drives[drive_number].present = 0;
+        return -1;
+    }
+    if (status.drive_fault) {
+        dkprintf("Fault on write completion on bus %d drive %d\n", bus_id, drive_number);
+        return 0;
+    }
+    if (status.error) {
+        dkprintf("Error (%.2hhx) on write completion on bus %d drive %d\n",
+            inb(ata_buses[bus_id].data_base + ATA_REGS_ERROR),
+            bus_id, drive_number);
+        return 0;
+    }
+    if (!status.busy && !status.data_request) {
+        if (status.corrected_data)
+            dkprintf("Warning: data ECC action on write completion on bus %d drive %d\n", bus_id, drive_number);
+        return status.corrected_data ? 2 : 1;
+    }
+
+    // timed out or woken by an unrelated/spurious IRQ, wait again
+    attempts++;
+    asm volatile ("cli;");
+    goto again;
+}
+
 static char __ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf, char flush) {
     if (ata_select_drive(bus_id, drive_number) != 0) return 0;
 
@@ -186,7 +234,12 @@ static char __ata_write(unsigned char bus_id, unsigned char drive_number, uint64
         dkprintf("--- ECC on write LBA %lld on bus %d drive %d\n", lba, bus_id, drive_number);
     }
 
+    // keep interrupts disabled until we are queued for the completion IRQ
+    asm volatile ("cli;");
     ata_write_pending_block(bus_id, buf, ata_buses[bus_id].drives[drive_number].sector_size);
+    char cret = ata_wait_write_completion(bus_id, drive_number);
+    if (cret <= 0) return cret;
+    if (ret == 2) cret = 2;
 
     if (flush && ata_buses[bus_id].drives[drive_number].ata_version > 4)
     {
@@ -195,7 +248,7 @@ static char __ata_write(unsigned char bus_id, unsigned char drive_number, uint64
     		return flush_ret;
     }
 
-    return ret;
+    return cret;
 }
 
 char ata_write(unsigned char bus_id, unsigned char drive_number, uint64_t lba, const void * buf, char flush) {
