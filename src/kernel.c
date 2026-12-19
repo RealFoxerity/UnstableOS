@@ -40,6 +40,8 @@ void _fini() {}
 char early_init = 1;
 char vga_only = 0;
 
+
+extern void sync_all();
 // goes to 0 0 so that the scrolling of the panic message doesn't take forever
 #define KERNEL_PANIC_MSG "\e[H\e[0m\e[41m\n##############################\nKernel Panic:\n"
 void panic(char * reason) {
@@ -76,17 +78,8 @@ void panic(char * reason) {
     pic_send_eoi_all(); // in case we were mid interrupt
     asm volatile ("sti");
 
-    for (int i = 0; i < INODE_LIMIT_KERNEL; i++) {
-        if (kernel_inodes[i] && kernel_inodes[i]->instances) {
-            if (kernel_inodes[i]->backing_superblock &&
-                kernel_inodes[i]->backing_superblock->funcs &&
-                kernel_inodes[i]->backing_superblock->funcs->release)
-                kernel_inodes[i]->backing_superblock->funcs->release(kernel_inodes[i]);
-        }
-    }
+    sync_all();
 
-    extern void hd_cache_flush();
-    hd_cache_flush();
     kprintf("Synced; safe to reboot\n");
     disable_interrupts();
     //kalloc_print_heap_objects();

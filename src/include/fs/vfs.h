@@ -26,9 +26,15 @@ struct vfs_ops {
     // implementations need to set the new file->size on change
     // implementations need to set the new btime on creat()
     // mtime and atime are handled by the vfs layer
+    // all of these functions do >=0 success, <0 error (negative errno)
 
-    int (*fs_init)   (superblock_t * sb); // called on mount, 0 = success
-    int (*fs_deinit) (superblock_t * sb); // called on umount, 0 = success, TODO: error handling in umount
+    int (*fs_init)   (superblock_t * sb); // called on mount
+    int (*fs_deinit) (superblock_t * sb); // called on umount TODO: error handling in umount
+
+    // called on sync and halt
+    // sync all filesystem related information to disk (not necessarily file data)
+    // basically do whatever fs_deinit would while leaving the fs in a usable state
+    int (*sync)(superblock_t * sb);
 
     // gets/creates the inode of a specified file
     // returns standard errnos or VFS_LOOKUP_ESCAPE on root/..
@@ -38,8 +44,9 @@ struct vfs_ops {
     // when opening symlinks, return the target path size in the size field
     int (*lookup)   (superblock_t * sb, inode_t * last, const char * pathname, inode_t ** inode_out, unsigned short flags);
 
-    // closing of the very last instance of an inode
-    // also should sync (if supported) timestamps, mode, and uid/gid
+    // called on closing of the very last instance of an inode, on sync, and on halt
+    // should sync (if supported) timestamps, mode, and uid/gid, and any other related private file data
+    // this function should leave the inode in a usable state if instances >0
     int (*release)   (inode_t * inode);
 
     // pread also acts as readlink, in case fd is a symbolic link, reads back the symlink target path

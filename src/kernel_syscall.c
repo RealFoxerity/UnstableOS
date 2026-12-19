@@ -203,8 +203,8 @@ void kernel_syscall_dispatcher(__gregcontext_t * ctx) {
             break;
         case SYSCALL_SYNC:
             return_value = 0;
-            extern void hd_cache_flush();
-            hd_cache_flush();
+            extern void sync_all();
+            sync_all();
             break;
         case SYSCALL_PIPE2:
             VM_LOCK(arg1);
@@ -771,7 +771,6 @@ void kernel_syscall_dispatcher(__gregcontext_t * ctx) {
     }
 
 
-    syscall_exit:
     CRIT_SEC_END
     if (current_thread->in_critical_section) {
         kprintf("Exiting syscall %d with critical counter at %lu! Forcing to 0!\n", syscall_number, current_thread->in_critical_section);

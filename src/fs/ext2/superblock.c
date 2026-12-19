@@ -163,12 +163,21 @@ int ext2_init(superblock_t * sb) {
     return 0;
 }
 
-int ext2_deinit(superblock_t * sb) {
+int ext2_sync(superblock_t * sb) {
     kassert(sb);
     struct ext2_metadata * meta = sb->data;
+    ssize_t ret;
     if (!(sb->mount_options & MOUNT_RDONLY))
-        if (pwrite_file(sb->fd, &meta->sb, sizeof(struct ext2_sb), 1024) < 0)
+        if ((ret = pwrite_file(sb->fd, &meta->sb, sizeof(struct ext2_sb), 1024)) < 0) {
             dkprintf("Warning: Failed superblock write\n");
+            return (int)ret;
+        }
+    return 0;
+}
+
+int ext2_deinit(superblock_t * sb) {
+    kassert(sb);
+    ext2_sync(sb);
     kfree(sb->data);
     return 0;
 }
@@ -804,7 +813,7 @@ int ext2_release(inode_t * inode) {
 
     rw_spinlock_acquire_write(&meta->access_lock);
 
-    if (inode->nlink == 0) {
+    if (!inode->instances && inode->nlink == 0) {
         ext2_trunc_to_size(sb, &ino, 0);
         ext2_free(sb, inode->id, 1);
         memset(&ino, 0, sizeof(ino));
@@ -1739,6 +1748,7 @@ int ext2_rename(inode_t * old, const char * oldname, inode_t * new, const char *
 const struct vfs_ops ext2_op = {
     .fs_init = ext2_init,
     .fs_deinit = ext2_deinit,
+    .sync   = ext2_sync,
     .lookup = ext2_lookup,
     .release = ext2_release,
     .pread = ext2_pread,

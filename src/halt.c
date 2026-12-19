@@ -8,6 +8,47 @@
 #include <errno.h>
 #include <UnstableOS/halt.h>
 
+static void sync_sb(superblock_t * sb) {
+    if (!sb)
+        return;
+    while (sb) {
+        if (sb->funcs && sb->funcs->sync)
+            sb->funcs->sync(sb);
+        if (sb->fd &&
+            sb->fd->inode &&
+            sb->fd->inode->backing_superblock) {
+                if (sb->fd->inode->backing_superblock->funcs &&
+                    sb->fd->inode->backing_superblock->funcs->release)
+                    sb->fd->inode->backing_superblock->funcs->release(sb->fd->inode);
+        } else return;
+        sb = sb->fd->inode->backing_superblock;
+    }
+}
+
+void sync_all() {
+    kprintf("\n\nSyncing inode states...\n");
+    for (int i = 0; i < INODE_LIMIT_KERNEL; i++) {
+        if (kernel_inodes[i] && kernel_inodes[i]->instances) {
+            if (kernel_inodes[i]->backing_superblock &&
+                kernel_inodes[i]->backing_superblock->funcs &&
+                kernel_inodes[i]->backing_superblock->funcs->release)
+                kernel_inodes[i]->backing_superblock->funcs->release(kernel_inodes[i]);
+        }
+    }
+    kprintf("Syncing filesystems id...");
+    // atrocious way to do this but here we go
+    superblock_t * sb = mounts;
+    while (sb) {
+        kprintf("%ld...", sb->fsid);
+        sync_sb(sb);
+        sb = sb->next;
+    }
+
+    kprintf("\nSyncing hd caches...\n");
+    extern void hd_cache_flush();
+    hd_cache_flush();
+}
+
 int sys_halt(int how) {
     if (current_process->euid != 0)
         return -EPERM;
@@ -54,24 +95,13 @@ int sys_halt(int how) {
 
     // at this point only this calling thread and the kernel should be alive
 
-    for (int i = 0; i < INODE_LIMIT_KERNEL; i++) {
-        inode_t * ino = kernel_inodes[i];
-        if (!ino || !ino->instances)
+    for (int i = 0; i < FD_LIMIT_PROCESS; i++) {
+        if (!current_process->fds[i])
             continue;
-        __atomic_store_n(&ino->is_mountpoint, 0, __ATOMIC_RELEASE);
-        __atomic_store_n(&ino->instances, 1, __ATOMIC_RELEASE);
-        close_inode(ino);
+        close_file(current_process->fds[i]);
+        current_process->fds[i] = NULL;
     }
-
-    superblock_t * sb = mounts;
-    while (sb) {
-        if (sb->funcs && sb->funcs->fs_deinit)
-            sb->funcs->fs_deinit(sb);
-        sb = sb->next;
-    }
-
-    kprintf("\n\nSyncing...\n");
-    extern void hd_cache_flush();
-    hd_cache_flush();
+    close_inode(current_process->main_elf);
+    sync_all();
     goto halt;
 }
