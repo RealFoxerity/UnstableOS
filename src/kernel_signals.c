@@ -167,7 +167,7 @@ static char force_kernel_sigs(process_t * group, thread_t * signaled, siginfo_t 
 static char signal_check_apply_default_action(process_t * group, thread_t * thread, siginfo_t * info) {
     if (info->si_signo == 0) return 1;
 
-    if (group->sa_handlers[info->si_signo - 1].sa_handler == SIG_IGN) {
+    if (thread->sa_mask & GET_SIG_MASK(info->si_signo) || group->sa_handlers[info->si_signo - 1].sa_handler == SIG_IGN) {
         if (!(info->si_code & SI_USER)) {
             if (force_kernel_sigs(group, thread, info)) return 1;
         }
@@ -237,22 +237,8 @@ static char signal_dispatch_thread(process_t * group, thread_t * signaled, sigin
             return 1;
     }
 
-    if ((signaled->sa_mask & GET_SIG_MASK(info->si_signo) ||
-            group->sa_handlers[info->si_signo - 1].sa_handler == SIG_IGN ||
-            group->sa_handlers[info->si_signo - 1].sa_handler == SIG_DFL) &&
-        !(info->si_code & SI_USER)) {
-        // signals raised by hardware/kernel cannot be ignored/masked
-        if (force_kernel_sigs(group, signaled, info)) return 1;
-        /*
-        kprintf("Warning: Unexpected kernel raised signal to PID %ld TID %ld - %d\n", group->pid, signaled->tid, info->si_signo);
+    if (signal_check_apply_default_action(group, signaled, info))
         return 1;
-        */
-    }
-
-    if ((group->sa_handlers[info->si_signo - 1].sa_handler == SIG_DFL &&
-            signal_default_actions[info->si_signo] == SIGNAL_IGN) ||
-        group->sa_handlers[info->si_signo - 1].sa_handler == SIG_IGN)
-            return 1;
 
     if (signaled->sa_mask & GET_SIG_MASK(info->si_signo) ||
         signaled->status == SCHED_DONT_SCHEDULE ||
@@ -279,7 +265,7 @@ static void signal_dispatch_process(process_t * signaled, siginfo_t * sig) {
     if (sig->si_signo == SIGCHLD && !(sig->si_code & SI_USER)) {
         char sent_sig = 0;
         for (thread_t * thread = signaled->threads; thread != NULL; thread = thread->next) {
-            if (thread->sa_to_be_handled)        continue;
+            //if (thread->sa_to_be_handled)        continue;
             if (thread->status != SCHED_WAITING) continue;
             if (!sent_sig && signal_dispatch_thread(signaled, thread, sig, 0))
                 sent_sig = 1;
@@ -289,9 +275,10 @@ static void signal_dispatch_process(process_t * signaled, siginfo_t * sig) {
             if (thread->status == SCHED_WAITING)
                 thread->status =  SCHED_RUNNABLE;
         }
+        if (sent_sig) return;
     }
     for (thread_t * thread = signaled->threads; thread != NULL; thread = thread->next) {
-        if (thread->sa_to_be_handled) continue; // already planned signal
+        //if (thread->sa_to_be_handled) continue; // already planned signal
         if (signal_dispatch_thread(signaled, thread, sig, 0))
             return;
     }
@@ -673,17 +660,20 @@ int sys_sigaction(int sig, struct sigaction * __restrict act, struct sigaction *
         case SIGCONT:
             return -EINVAL;
     }
+    spinlock_acquire(&current_process->lock);
     if (oact != NULL)
         memcpy(oact, &current_process->sa_handlers[sig-1], sizeof(struct sigaction));
 
     if (act->sa_handler == SIG_HOLD) {
         current_thread->sa_mask |= GET_SIG_MASK(sig);
         current_thread->sa_mask &= SAFE_SA_MASK;
+        spinlock_release(&current_process->lock);
         return 0;
     }
 
     memcpy(&current_process->sa_handlers[sig-1], act, sizeof(struct sigaction));
     current_process->sa_handlers[sig-1].sa_mask &= SAFE_SA_MASK;
+    spinlock_release(&current_process->lock);
     return 0;
 }
 
