@@ -228,10 +228,12 @@ static void scheduler_remove_process(process_t * process) {
 
     // so we can coordinate with procfs on cmdline reading
     spinlock_acquire_interruptible(&process->lock);
-    PAGE_DIRECTORY_TYPE * mapped_as = paging_map_page_short(process->address_space_paddr);
-    paging_destroy_address_space(mapped_as);
-    paging_unmap_page_short(mapped_as);
-    process->address_space_paddr = NULL;
+    if (process->address_space_paddr) {
+        PAGE_DIRECTORY_TYPE * mapped_as = paging_map_page_short(process->address_space_paddr);
+        paging_destroy_address_space(mapped_as);
+        paging_unmap_page_short(mapped_as);
+        process->address_space_paddr = NULL;
+    }
     spinlock_release(&process->lock);
 
     for (int i = 0; i < FD_LIMIT_PROCESS; i++) {

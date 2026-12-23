@@ -33,6 +33,13 @@ int main(int argc, char ** argv) {
     signal(SIGTTOU, SIG_IGN);
     signal(SIGTTIN, SIG_IGN);
 
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--version")) {
+            printf("ysh (UnstableOS Kuzco)\n");
+            return 0;
+        }
+    }
+
     printf("\n\nArguments:\n");
     for (int i = 0; i < argc; i++) {
         printf("%s ", argv[i]);
