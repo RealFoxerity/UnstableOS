@@ -6,6 +6,8 @@ A somewhat UNIX-like somewhat POSIX compliant x86 32-bit preemptive multitasking
 > UnstableOS is primarily tested on TCG, there are bound to be issues on real hardware and/or with KVM\
 It is not meant as a production OS, there is no testing, there is no fuzzing. I try to make it safe, but I am not perfect, anything is possible...
 
+![neofetch and vi](./pics/showcase1.png)
+
 ## Features
 ---
 - 32-bit paging (without PAE)
