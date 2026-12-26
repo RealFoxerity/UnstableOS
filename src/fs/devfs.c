@@ -185,7 +185,7 @@ int devfs_lookup(superblock_t * sb, inode_t * last, const char * pathname, inode
     size_t pathlen = strlen(pathname);
     size_t devfs_id = 0;
     if (strcmp(pathname, "..") == 0) {
-        if (last)
+        if (last && last->id != 0)
             goto reg_root;
         return VFS_LOOKUP_ESCAPE;
     }
