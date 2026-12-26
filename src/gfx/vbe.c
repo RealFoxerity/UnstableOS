@@ -204,8 +204,8 @@ unsigned char vbe_set_info(const struct VBE_modes_list * mode) {
     vga_wreg(VGA_CRTC_DATA_REG, 0xC, 0);
 
     tty_change_fbcon_sz(&(struct winsize){
-        .ws_row = mode->info.width / console_font_width,
-        .ws_col = mode->info.height / console_font_width});
+        .ws_row = mode->info.height / console_font_height,
+        .ws_col = mode->info.width / console_font_width});
 
     return 1;
 }

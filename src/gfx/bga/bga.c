@@ -158,8 +158,8 @@ int bga_set_res(unsigned int x, unsigned int y) {
 
     spinlock_release(&gfx_spinlock);
     tty_change_fbcon_sz(&(struct winsize){
-        .ws_row = x / console_font_width,
-        .ws_col = y / console_font_width});
+        .ws_row = y / console_font_height,
+        .ws_col = x / console_font_width});
     return 0;
 }
 
